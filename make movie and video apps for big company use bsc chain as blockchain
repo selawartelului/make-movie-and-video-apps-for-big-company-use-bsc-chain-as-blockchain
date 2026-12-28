@@ -1,0 +1,79 @@
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract MovieChain {
+
+    address public owner;
+
+    uint256 public movieCount;
+
+    struct Movie {
+        string title;
+        string videoURI;
+        address payable studio;
+        uint256 price;
+        bool active;
+    }
+
+    mapping(uint256 => Movie) public movies;
+    mapping(uint256 => mapping(address => bool)) public access;
+
+    uint256 public platformFee = 500; // 5%
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    // Studio registers a movie
+    function addMovie(
+        string memory title,
+        string memory videoURI,
+        uint256 price
+    ) external {
+
+        movieCount++;
+
+        movies[movieCount] = Movie(
+            title,
+            videoURI,
+            payable(msg.sender),
+            price,
+            true
+        );
+    }
+
+    // User purchases movie access
+    function watchMovie(uint256 movieId) external payable {
+
+        Movie storage movie = movies[movieId];
+
+        require(movie.active, "Movie unavailable");
+        require(msg.value == movie.price, "Incorrect payment");
+        require(!access[movieId][msg.sender], "Already purchased");
+
+        access[movieId][msg.sender] = true;
+
+        uint256 fee = (msg.value * platformFee) / 10000;
+        uint256 studioPayment = msg.value - fee;
+
+        movie.studio.transfer(studioPayment);
+        payable(owner).transfer(fee);
+    }
+
+    // Check viewing permission
+    function canWatch(
+        uint256 movieId,
+        address user
+    ) external view returns (bool) {
+
+        return access[movieId][user];
+    }
+
+    // Platform owner changes fee
+    function setFee(uint256 newFee) external {
+        require(msg.sender == owner, "Not owner");
+        require(newFee <= 1000, "Maximum 10%");
+        platformFee = newFee;
+    }
+}
